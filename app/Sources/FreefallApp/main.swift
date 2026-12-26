@@ -29,10 +29,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     /// The command box as a floating window, when the menu-bar icon cannot hold the popover.
     var commandPanel: NSPanel?
     private var indicatorObserver: AnyCancellable?
-    /// Built-in updates (design: src/freefall/update.py): nothing is asked until the user clicks
-    /// "Check for Updates…" or turns on the daily check.
-    var updates: UpdateController?
-    let updateItem = NSMenuItem(title: String(localized: "Check for Updates…"), action: nil, keyEquivalent: "")
 
     /// An accessory app shows no menu bar, but AppKit still finds the editing shortcuts
     /// (Cmd+V, Cmd+C, Cmd+A, Cmd+Z) through the main menu's key equivalents. Without one,
@@ -41,10 +37,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let main = NSMenu()
         let appItem = NSMenuItem()
         let appMenu = NSMenu()
-        updateItem.target = updates
-        updateItem.action = #selector(UpdateController.menuAction)
-        appMenu.addItem(updateItem)
-        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: String(localized: "Quit Freefall"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         appItem.submenu = appMenu
         main.addItem(appItem)
@@ -67,15 +59,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.createDirectory(at: UpdateController.profile, withIntermediateDirectories: true)
         SecureFieldMask.manualStateFile = UpdateController.profile.appendingPathComponent("manual-accessibility.json")
         SecureFieldMask.restoreAfterCrash()
-        let u = UpdateController(state: state)
-        u.changed = { [weak self] in self?.refreshUpdateItem() }
-        state.openUpdate = { [weak self, weak u] in
-            self?.popover.performClose(nil)
-            u?.menuAction()
-        }
-        updates = u
+        // A separately versioned localization must not install upstream builds.
         installMenu()
-        u.start()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         item.button?.image = StatusIcon.image(running: false)
         item.button?.target = self
@@ -369,19 +354,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func statusMenu() -> NSMenu {
         let m = NSMenu()
         m.autoenablesItems = false
-        if let u = updates {
-            let check = NSMenuItem(title: u.menuTitle, action: #selector(UpdateController.menuAction), keyEquivalent: "")
-            check.target = u
-            check.isEnabled = u.menuEnabled
-            m.addItem(check)
-            if let old = u.installer.rollbackVersion {
-                let back = NSMenuItem(title: String(localized: "Go back to Freefall \(old)…"), action: #selector(UpdateController.rollbackAction),
-                                      keyEquivalent: "")
-                back.target = u
-                m.addItem(back)
-            }
-            m.addItem(.separator())
-        }
         let settings = NSMenuItem(title: String(localized: "Settings…"), action: #selector(openSettingsWindow), keyEquivalent: ",")
         settings.target = self
         m.addItem(settings)
@@ -390,13 +362,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc func openSettingsWindow() { show("settings") }
-
-    /// The app menu's update item follows the update phase (title, progress, enabled).
-    func refreshUpdateItem() {
-        guard let u = updates else { return }
-        updateItem.title = u.menuTitle
-        updateItem.isEnabled = u.menuEnabled
-    }
 
     func show(_ name: String) {
         popover.performClose(nil)

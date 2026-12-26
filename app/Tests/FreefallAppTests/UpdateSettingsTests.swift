@@ -36,7 +36,39 @@ import Testing
     defer { store.removePersistentDomain(forName: suite) }
     let u = UpdateController(state: AppState(store: store), appURL: URL(fileURLWithPath: "/nonexistent/Freefall.app"),
                              current: "0.2.0")
-    #expect(u.menuTitle == "Check for Updates…" && u.menuEnabled)
+    #expect(!UpdateController.isEnabled)
+    #expect(u.menuTitle == "Check for Updates…" && !u.menuEnabled)
+}
+
+/// The Chinese release keeps every built-in upstream update entry point off:
+/// starting the controller, a forced daily tick and a menu click do nothing.
+@MainActor
+@Test func upstreamUpdateEntryPointsAreDisabledInChineseRelease() {
+    let suite = "ai.freefall.app.update-disabled-tests"
+    guard let store = UserDefaults(suiteName: suite) else { return }
+    store.removePersistentDomain(forName: suite)
+    defer { store.removePersistentDomain(forName: suite) }
+    // Seed the model choice so AppState.init never touches the real Keychain;
+    // all other inputs are pure test doubles or a throwaway directory.
+    store.set("OpenAI", forKey: "provider")
+    store.set("gpt-6-luna", forKey: "model")
+    let memoryDir = FileManager.default.temporaryDirectory.appendingPathComponent("freefall-update-test-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: memoryDir) }
+    let state = AppState(store: store, memory: MemoryStore(directory: memoryDir),
+                         loginItem: LaunchAtLogin(service: AcceptanceLoginItem()),
+                         microphones: AcceptanceInputs(), mic: AcceptanceMic(), history: [])
+    state.keyInKeychain = { _ in false }
+    state.keyIsSaved = { _ in false }
+    state.updateDaily = true
+    let u = UpdateController(state: state, appURL: URL(fileURLWithPath: "/nonexistent/Freefall.app"), current: "0.2.0")
+    #expect(!UpdateController.isEnabled)
+    u.start()
+    u.dailyTick()
+    u.menuAction()
+    u.rollbackAction()
+    #expect(u.phase == .idle)
+    #expect(store.object(forKey: "updateLastCheck") == nil)
+    #expect(!u.menuEnabled)
 }
 
 @MainActor
