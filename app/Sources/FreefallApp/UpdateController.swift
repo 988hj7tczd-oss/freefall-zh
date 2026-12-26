@@ -10,6 +10,11 @@ import FreefallCore
 /// "Ready. Restart and install?". Two confirmations; never during a task.
 /// Nothing runs until the user clicks or turns the daily check on.
 final class UpdateController: NSObject {
+    /// The Chinese release must never install an upstream build over itself.
+    /// Built-in checks, downloads, installs and rollback stay disabled; updates
+    /// are published by this fork's Releases page only.
+    static let isEnabled = false
+
     enum Phase: Equatable {
         case idle
         case checking
@@ -51,6 +56,7 @@ final class UpdateController: NSObject {
     /// On launch: count the launch of a just-installed build, watch its brain,
     /// and start the daily timer (which does nothing while the setting is off).
     func start() {
+        guard Self.isEnabled else { return }
         installer.recordLaunch(version: current)
         state.brainHealth = { [weak self] ok in self?.brainResult(ok: ok) }
         timer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.dailyTick() }
@@ -60,13 +66,24 @@ final class UpdateController: NSObject {
     var lastCheck: Date? { state.defaults.object(forKey: "updateLastCheck") as? Date }
 
     func dailyTick() {
-        guard phase == .idle,
+        guard Self.isEnabled, phase == .idle,
               UpdateCheck.shouldCheck(.daily, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         check(.daily)
     }
 
+    /// Restart (an update or a rollback) waits while anything is under way.
+    /// The brain says Listening between tasks and Paused after Stop, so the
+    /// label counts only Thinking, Working, Waiting for you and an open mic.
+    /// Whatever the label says, and with the brain gone too: a confirmation
+    /// still on screen, a request waiting for the brain, a command batch
+    /// queued or running, a key or button held down. A task counts only while
+    /// connected and only in this brain session: an earlier session that quit
+    /// mid-task leaves its record "active" in history for good.
     var taskRunning: Bool {
-        state.current != nil || ![.idle, .done, .error].contains(state.label)
+        let activeTask = state.status == .connected && state.brainSession != nil
+            && TaskBook.activeIndex(session: state.brainSession, in: state.tasks) != nil
+        return activeTask || state.menuBarActivity.isActive || state.overlay.model.confirm != nil
+            || !state.pendingText.isEmpty || state.session?.inputUnfinished == true
     }
 
     func runner() -> UpdateCheck.Runner? {
@@ -91,6 +108,7 @@ final class UpdateController: NSObject {
     }
 
     var menuEnabled: Bool {
+        guard Self.isEnabled else { return false }
         switch phase {
         case .checking, .downloading, .installing: return false
         default: return true
@@ -99,6 +117,7 @@ final class UpdateController: NSObject {
 
     /// The menu item's action: what the next step is depends on the phase.
     @objc func menuAction() {
+        guard Self.isEnabled else { return }
         switch phase {
         case .idle: check(.user)
         case .available(let o): askToDownload(o)
@@ -107,12 +126,16 @@ final class UpdateController: NSObject {
         }
     }
 
-    @objc func rollbackAction() { askToRollback() }
+    @objc func rollbackAction() {
+        guard Self.isEnabled else { return }
+        askToRollback()
+    }
 
     // MARK: - Steps
 
     func check(_ trigger: UpdateCheck.Trigger) {
-        guard phase == .idle, UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
+        guard Self.isEnabled, phase == .idle,
+              UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         guard let r = runner() else {
             if trigger == .user { fail(BrainLaunch.notInstalledMessage, releases: nil) }
             return
@@ -166,6 +189,7 @@ final class UpdateController: NSObject {
     }
 
     func download(_ o: UpdateCheck.Offer) {
+        guard Self.isEnabled else { return }
         guard let r = runner() else { return fail(BrainLaunch.notInstalledMessage, releases: nil) }
         phase = .downloading(o, percent: 0)
         let dir = installer.updatesDir.path, current = self.current, app = appURL, installer = self.installer
@@ -217,6 +241,7 @@ final class UpdateController: NSObject {
     }
 
     func install(_ s: UpdateInstaller.Staged) {
+        guard Self.isEnabled else { return }
         guard !appURL.path.contains("/AppTranslocation/") else {
             return fail(String(localized: "macOS is running Freefall from a temporary copy. Move Freefall to Applications, open it from there, then check again."), releases: nil)
         }
@@ -255,6 +280,7 @@ final class UpdateController: NSObject {
     }
 
     func askToRollback() {
+        guard Self.isEnabled else { return }
         guard let old = installer.rollbackVersion else { return }
         let a = alert(String(localized: "Go back to Freefall \(old)?"),
                       String(localized: "Freefall \(current)'s brain did not start twice in a row. Going back restores the version you had before the update."), buttons: [String(localized: "Go back to \(old)"), String(localized: "Keep \(current)")], safeDefault: 1)

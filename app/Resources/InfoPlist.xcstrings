@@ -1,6 +1,29 @@
 {
   "sourceLanguage" : "en",
   "strings" : {
+    "NSSpeechRecognitionUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When your speech setting cannot transcribe a push to talk, Freefall uses Apple's speech recognition on this Mac. Nothing is sent for it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当你的语音设置无法转写按键说话的内容时，Freefall 会使用这台 Mac 上的 Apple 语音识别。此过程不会发送任何内容。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "當你的語音設定無法轉錄按鍵說話的內容時，Freefall 會使用這部 Mac 上的 Apple 語音辨識。此過程不會傳送任何內容。"
+          }
+        }
+      }
+    },
     "NSAccessibilityUsageDescription" : {
       "comment" : "Safety review: Match the intent of the system permission prompt in Freefall-Info.plist.",
       "extractionState" : "manual",
