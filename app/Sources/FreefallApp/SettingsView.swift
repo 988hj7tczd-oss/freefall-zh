@@ -22,7 +22,7 @@ struct SettingsView: View {
 
     @ObservedObject var state: AppState
     @ViewState var pane: Pane? = .general
-    @StateObject var mic = MicrophonePermission()
+    @StateObject var mic: MicrophonePermission
     @StateObject var appNotes = AppNotesModel()
     @ViewState var reportNote: String?
     @ViewState var noteApp = ""
@@ -30,11 +30,17 @@ struct SettingsView: View {
     /// The app whose notes Remove is about to delete (asks first).
     @ViewState var removeNotesApp: String?
 
+    init(state: AppState, pane: Pane? = .general, mic: MicrophonePermission? = nil) {
+        self.state = state
+        _pane = State(initialValue: pane)
+        _mic = StateObject(wrappedValue: mic ?? MicrophonePermission())
+    }
+
     var body: some View {
         NavigationSplitView {
             List(Pane.allCases, selection: $pane) { p in
                 Label {
-                    Text(p.rawValue).font(T.body)
+                    Text(LocalizedStringKey(p.rawValue)).font(T.body)
                 } icon: {
                     Image(systemName: p.icon.0).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white)
                         .frame(width: 20, height: 20)
@@ -58,7 +64,7 @@ struct SettingsView: View {
             .formStyle(.grouped)
             .toggleStyle(CanopySwitch())
             .safeAreaInset(edge: .top, spacing: 0) {
-                Text((pane ?? .general).rawValue).font(T.title).foregroundStyle(P.ink)
+                Text(LocalizedStringKey((pane ?? .general).rawValue)).font(T.title).foregroundStyle(P.ink)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 20).padding(.top, 14)
             }
@@ -147,7 +153,7 @@ struct SettingsView: View {
                     ForEach(PointerTolerance.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 .pickerStyle(.segmented)
-                Text(state.pointerTolerance.note + " Used in Drive and Dry-run.").font(T.callout).foregroundStyle(P.ink2)
+                Text("\(state.pointerTolerance.note) Used in Drive and Dry-run.").font(T.callout).foregroundStyle(P.ink2)
             }
         }
     }
@@ -178,7 +184,7 @@ struct SettingsView: View {
                         state.model = ModelChoice.preselectedModel(provider: name)
                         state.brainSettingsChanged()
                     })) {
-                        ForEach(BrainLaunch.providers, id: \.name) { Text($0.name).tag($0.name) }
+                        ForEach(BrainLaunch.providers, id: \.name) { Text($0.displayName).tag($0.name) }
                     }.labelsHidden().frame(width: 110)
                     TextField("", text: $state.model).font(T.mono).textFieldStyle(.roundedBorder).frame(width: 130)
                         .onSubmit { state.brainSettingsChanged() }
@@ -192,10 +198,10 @@ struct SettingsView: View {
     var statusDot: some View {
         let (text, color): (String, Color) = {
             switch state.status {
-            case .connected: return ("Connected", P.landed)
-            case .connecting: return ("Connecting", P.hold)
-            case .unreachable: return ("Not reachable", P.cutaway)
-            case .off: return ("Not connected", P.ink3)
+            case .connected: return (String(localized: "Connected"), P.landed)
+            case .connecting: return (String(localized: "Connecting"), P.hold)
+            case .unreachable: return (String(localized: "Not reachable"), P.cutaway)
+            case .off: return (String(localized: "Not connected"), P.ink3)
             }
         }()
         return HStack(spacing: 5) {
@@ -217,7 +223,7 @@ struct SettingsView: View {
                 .onChange(of: keyAccount) { _, _ in
                     keyDraft = KeychainDraft()
                 }
-                if KeychainStore.has(account: keyAccount) && !keyDraft.replacing {
+                if state.keyInKeychain(keyAccount) && !keyDraft.replacing {
                     LabeledContent("Saved in Keychain") {
                         Button("Replace") { keyDraft.beginReplacement() }
                     }
@@ -253,10 +259,10 @@ struct SettingsView: View {
                         ForEach(Self.appChoices(state.privateApp), id: \.self) { Text($0).tag($0) }
                     }
                 }
-                Text(state.sendingText + ".").font(T.callout).foregroundStyle(P.ink2)
+                Text("\(state.sendingText).").font(T.callout).foregroundStyle(P.ink2)
                 Text(state.captureMode == .screen
-                     ? "Every window on the display you are using streams to the model while Freefall runs, plus your voice and the text of the app you are using."
-                     : "Only that app's windows are sent; everything else is blacked out, and Freefall reads and acts in that app only.")
+                     ? String(localized: "Every window on the display you are using streams to the model while Freefall runs, plus your voice and the text of the app you are using.")
+                     : String(localized: "Only that app's windows are sent; everything else is blacked out, and Freefall reads and acts in that app only."))
                     .font(T.callout).foregroundStyle(P.ink2)
                 if state.companion.memoryEnabled {
                     Text(state.shownRecipients.isEmpty ? Disclosure.memoryLocal : Disclosure.memorySent)
@@ -277,44 +283,52 @@ struct SettingsView: View {
             memorySection
             appNotesSection
             Section(header: FormHeader("Permissions")) {
-                let granted = state.currentPermissions()
-                permissionRow("Screen Recording", granted.screenRecordingWorks) {
-                    PermissionsModel.open("Privacy_ScreenCapture")
-                }
-                permissionRow(ControlPermission.name(), granted.accessibility) {
-                    PermissionsModel.open("Privacy_Accessibility")
-                }
-                if let note = ControlPermission.note() {
-                    Text(note).font(T.callout).foregroundStyle(P.ink2)
-                }
-                if let stale = InputReadiness.staleGrantNote(granted) {
-                    Text(stale).font(T.callout).foregroundStyle(P.ink2)
-                }
-                permissionRow("Microphone", mic.status == .authorized,
-                              button: mic.status == .notDetermined ? "Allow" : "Open") {
-                    Task { await mic.resolve { PermissionsModel.open("Privacy_Microphone") } }
-                }
-                .disabled(mic.requesting)
-                .onAppear { mic.refresh() }
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-                    mic.refresh()
-                }
+                permissionsRows
             }
         }
     }
 
+    /// The four permission rows and their notes; tests render this offscreen with a mock microphone.
+    @ViewBuilder var permissionsRows: some View {
+        let granted = state.currentPermissions()
+        permissionRow(String(localized: "Screen Recording"), granted.screenRecordingWorks) {
+            PermissionsModel.open("Privacy_ScreenCapture")
+        }
+        permissionRow(NSLocalizedString(ControlPermission.name(), comment: "Name of the macOS permission in System Settings"), granted.accessibility) {
+            PermissionsModel.open("Privacy_Accessibility")
+        }
+        if let note = state.controlPermissionNote() {
+            Text(note).font(T.callout).foregroundStyle(P.ink2)
+                .obLabel(note)
+        }
+        if let stale = InputReadiness.staleGrantNote(granted) {
+            Text(stale).font(T.callout).foregroundStyle(P.ink2)
+                .obLabel(stale)
+        }
+        permissionRow(String(localized: "Microphone"), mic.status == .authorized,
+                      button: mic.status == .notDetermined ? String(localized: "Allow") : String(localized: "Open")) {
+            Task { await mic.resolve { PermissionsModel.open("Privacy_Microphone") } }
+        }
+        .disabled(mic.requesting)
+        .onAppear { mic.refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            mic.refresh()
+        }
+    }
+
     /// Running apps for the Private mode picker, keeping the saved one listed.
-    static func appChoices(_ saved: String) -> [String] {
-        var apps = AppState.shareableApps()
+    static func appChoices(_ saved: String, from runningApps: [String] = AppState.shareableApps()) -> [String] {
+        var apps = runningApps
         if !saved.isEmpty, !apps.contains(saved) { apps.insert(saved, at: 0) }
         return apps
     }
 
-    func permissionRow(_ name: String, _ ok: Bool, button: String = "Open", action: @escaping () -> Void) -> some View {
+    func permissionRow(_ name: String, _ ok: Bool, button: String = String(localized: "Open"), action: @escaping () -> Void) -> some View {
         LabeledContent(name) {
             HStack {
                 Image(systemName: ok ? "checkmark.circle.fill" : "circle").foregroundStyle(ok ? P.landed : P.ink3)
                 Button(button, action: action)
+                    .obControl(button, hint: String(localized: "Opens Privacy & Security > \(name). Turn on Freefall there."))
             }
         }
     }
@@ -407,7 +421,7 @@ struct SettingsView: View {
                 }
                 .disabled(!state.voiceOn)
                 .onChange(of: state.voiceEngine) { _, _ in state.voiceName = "" }
-                Picker("Voice", selection: $state.voiceName) {
+                Picker(String(localized: "voice.selection", defaultValue: "Voice"), selection: $state.voiceName) {
                     Text("Default").tag("")
                     if state.voiceEngine == .system {
                         ForEach(SystemSpeech.voices, id: \.id) { v in Text(v.name).tag(v.id) }
@@ -431,10 +445,10 @@ struct SettingsView: View {
                 }
                 .disabled(!state.voiceOn)
                 Text(state.voiceEngine == .system
-                     ? "Spoken on this Mac: no key, nothing leaves your computer. The talk keys or Esc stop it at once."
-                     : (KeychainStore.has(account: "OPENAI_API_KEY")
-                        ? "Each reply's text goes to OpenAI with your OpenAI key and plays as it streams. The talk keys or Esc stop it at once."
-                        : "Needs an OpenAI key (Settings > Models). Until then replies are spoken on this Mac."))
+                     ? String(localized: "Spoken on this Mac: no key, nothing leaves your computer. The talk keys or Esc stop it at once.")
+                     : (state.keyInKeychain("OPENAI_API_KEY")
+                        ? String(localized: "Each reply's text goes to OpenAI with your OpenAI key and plays as it streams. The talk keys or Esc stop it at once.")
+                        : String(localized: "Needs an OpenAI key (Settings > Models). Until then replies are spoken on this Mac.")))
                     .font(T.callout).foregroundStyle(P.ink2)
             }
         }
@@ -522,7 +536,7 @@ struct SettingsView: View {
                     }
                 }
             }
-            Picker("App", selection: $noteApp) {
+            Picker(String(localized: "notes.app", defaultValue: "App"), selection: $noteApp) {
                 Text("Choose a running app").tag("")
                 ForEach(appNotes.choices, id: \.self) { Text($0).tag($0) }
             }
@@ -534,7 +548,7 @@ struct SettingsView: View {
             if let why = appNotes.error { Text(why).font(T.callout).foregroundStyle(.red) }
         }
         .confirmationDialog(
-            "Remove all notes for \(removeNotesApp ?? "this app")?",
+            "Remove all notes for \(removeNotesApp ?? String(localized: "this app"))?",
             isPresented: Binding(get: { removeNotesApp != nil }, set: { if !$0 { removeNotesApp = nil } }),
             titleVisibility: .visible
         ) {

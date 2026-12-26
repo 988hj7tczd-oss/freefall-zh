@@ -1,5 +1,6 @@
 import AppKit
-import FreefallClient
+import AVFoundation
+@testable import FreefallClient
 import FreefallCore
 import SwiftUI
 import Testing
@@ -36,14 +37,47 @@ import Testing
 // heading or status through `obLabel`), which records what it set while the
 // real view body runs. Each screen is rendered once and the record checked.
 
+final class AcceptanceLoginItem: LoginItemService {
+    var state: LoginItemState = .off
+    func register() throws { state = .on }
+    func unregister() throws { state = .off }
+}
+
+struct AcceptanceInputs: AudioInputListing {
+    func inputDevices() -> [AudioInputDevice] { [] }
+}
+
+final class AcceptanceMic: MicrophoneStreaming {
+    var onChunk: ((Data) -> Void)?
+    var onLevel: ((Double) -> Void)?
+    var deviceID: UInt32?
+    func start() throws {}
+    func stop() {}
+}
+
+@MainActor
+func mockPermissionsModel(screen: Bool = false, accessibility: Bool = false) -> PermissionsModel {
+    PermissionsModel(screen: { screen }, accessibility: { accessibility }, polls: false)
+}
+
+@MainActor
+func mockMicrophonePermission(_ status: AVAuthorizationStatus = .notDetermined) -> MicrophonePermission {
+    MicrophonePermission(readStatus: { status }, request: { false })
+}
+
 @MainActor
 func onboardingState() -> AppState {
-    KeychainStore.service = "ai.freefall.onboarding-tests"  // never the real keys
     let suite = "ai.freefall.app.onboarding-tests"
     let store = UserDefaults(suiteName: suite)!  // never the real settings
     store.removePersistentDomain(forName: suite)
-    let s = AppState(store: store)
+    // Seed the model choice so AppState.init never touches the Keychain to pick one.
+    store.set("OpenAI", forKey: "provider")
+    store.set("gpt-6-luna", forKey: "model")
+    let s = AppState(store: store, loginItem: LaunchAtLogin(service: AcceptanceLoginItem()),
+                     microphones: AcceptanceInputs(), mic: AcceptanceMic(), history: [])
+    s.keyInKeychain = { _ in false }
     s.keyIsSaved = { _ in false }
+    s.sharedApps = { [] }
     s.chatgptSignIn = .chatgpt  // no `codex` process in tests
     s.agentAccounts = [.codex: .signedIn, .claude: .missing, .antigravity: .missing]  // no CLI runs in tests
     s.speechModel = ""
@@ -58,7 +92,8 @@ func onboardingState() -> AppState {
 /// Renders one screen and returns what it gave VoiceOver. Yields the main
 /// actor first, so tests in other suites waiting on the main queue keep running.
 @MainActor
-func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibilityLog.Entry] {
+func spoken(_ step: OnboardingStep, _ state: AppState, perms: PermissionsModel? = nil,
+            mic: MicrophonePermission? = nil, previewGrants: [Bool] = [true, false, false]) async -> [OBAccessibilityLog.Entry] {
     try? await Task.sleep(nanoseconds: 2_000_000)
     _ = NSApplication.shared
     OBAccessibilityLog.entries = []
@@ -66,8 +101,10 @@ func spoken(_ step: OnboardingStep, _ state: AppState) async -> [OBAccessibility
     defer { OBAccessibilityLog.recording = false }
     var install = SpeechInstall()  // no brain is asked in tests
     for m in LocalSpeechModel.all { install.status(line: "\(m.id) missing") }
-    let r = ImageRenderer(content: OnboardingView(state: state, flow: .walked(to: step), previewGrants: [true, false, false],
-                                                  speechPreview: install)
+    let r = ImageRenderer(content: OnboardingView(state: state, flow: .walked(to: step), previewGrants: previewGrants,
+                                                  speechPreview: install,
+                                                  perms: perms ?? mockPermissionsModel(),
+                                                  mic: mic ?? mockMicrophonePermission())
         .environment(\.onboardingStatic, true))
     r.scale = 0.25  // only the view bodies matter here, not the pixels
     let image = r.cgImage

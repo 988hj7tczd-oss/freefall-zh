@@ -44,28 +44,30 @@ public struct CompanionNotice: Equatable, Sendable {
         let short: String
         switch code {
         case "timeout":
-            short = "Took too long, so I stopped"
+            short = String(localized: "Took too long, so I stopped")
         case "stuck":
             // The brain's stuck_reason for the same text typed again (public #1313).
-            short = lower.contains("same text was typed") ? "Typed the same text again, so I stopped" : "Stuck on the same step, so I stopped"
+            short = lower.contains("same text was typed")
+                ? String(localized: "Typed the same text again, so I stopped")
+                : String(localized: "Stuck on the same step, so I stopped")
         case "max_turns":
-            short = "Ran out of steps before finishing"
+            short = String(localized: "Ran out of steps before finishing")
         case "unverified":
-            short = "Done, but I could not confirm it"
+            short = String(localized: "Done, but I could not confirm it")
         case "instant":
-            short = "That command did not run"
+            short = String(localized: "That command did not run")
         case "insert":
-            short = "Insert did not run"
+            short = String(localized: "Insert did not run")
         case "agent_acting":
-            short = "Another agent is acting"
+            short = String(localized: "Another agent is acting")
         case "acting_lock":
-            short = "Cannot create the acting lock"
+            short = String(localized: "Cannot create the acting lock")
         case "audio", "audio_busy", "audio_empty":
-            short = "I could not hear that"
+            short = String(localized: "I could not hear that")
         case "capture_start":
-            short = "Screen capture stopped"
+            short = String(localized: "Screen capture stopped")
         default:
-            short = modelProblem(lower)?.short ?? "That did not work"
+            short = modelProblem(lower)?.short ?? String(localized: "That did not work")
         }
         return CompanionNotice(short: short, full: withNextStep(msg.isEmpty ? short : msg, code: code))
     }
@@ -107,24 +109,24 @@ public struct CompanionNotice: Equatable, Sendable {
     /// Lost the connection; Freefall is trying again by itself.
     public static func reconnecting(reason: String, attempt: Int, of total: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = why.isEmpty ? "" : " (\(why))"
         return CompanionNotice(
-            short: "Lost the brain. Reconnecting",
-            full: "Freefall lost its connection to the brain" + (why.isEmpty ? "" : " (\(why))")
-                + ". It is reconnecting by itself (try \(attempt) of \(total)). Nothing runs until it is back.")
+            short: String(localized: "Lost the brain. Reconnecting"),
+            full: String(localized: "Freefall lost its connection to the brain\(detail). It is reconnecting by itself (try \(attempt) of \(total)). Nothing runs until it is back."))
     }
 
     /// Back after a lost connection.
     public static let reconnected = CompanionNotice(
-        short: "Back online",
-        full: "Freefall is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it.")
+        short: String(localized: "Back online"),
+        full: String(localized: "Freefall is connected to the brain again. A task that was running when the connection dropped was stopped; ask again to run it."))
 
     /// Every try failed: the user decides what next.
     public static func gaveUp(reason: String, tries: Int) -> CompanionNotice {
         let why = reason.trimmingCharacters(in: .whitespacesAndNewlines)
+        let detail = why.isEmpty ? "" : " (\(why))"
         return CompanionNotice(
-            short: "Can't reach the brain",
-            full: "Freefall could not reach the brain after \(tries) tries" + (why.isEmpty ? "" : " (\(why))")
-                + ". Check Settings > Brain, or ask again to try once more.")
+            short: String(localized: "Can't reach the brain"),
+            full: String(localized: "Freefall could not reach the brain after \(tries) tries\(detail). Check Settings > Brain, or ask again to try once more."))
     }
 
     // MARK: - Live

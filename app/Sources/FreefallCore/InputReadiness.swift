@@ -76,12 +76,11 @@ public enum InputReadiness {
     /// (an update or a rebuild changes the signature). Nil when nothing is off.
     public static func staleGrantNote(_ p: Permissions, controlName: String = ControlPermission.name()) -> String? {
         var off: [String] = []
-        if !p.screenRecordingWorks { off.append("Screen Recording") }
-        if !p.accessibility { off.append(controlName) }
+        if !p.screenRecordingWorks { off.append(String(localized: "Screen Recording")) }
+        if !p.accessibility { off.append(NSLocalizedString(controlName, comment: "Name of the macOS permission in System Settings")) }
         guard !off.isEmpty else { return nil }
-        return "Already on for Freefall in System Settings? macOS can keep the entry of an older copy after an "
-            + "update or a rebuild. In \(off.joined(separator: " and ")), select Freefall, remove it with -, "
-            + "add this copy with +, then quit and reopen Freefall."
+        let list = off.count == 1 ? off[0] : String(localized: "\(off[0]) and \(off[1])")
+        return String(localized: "Already on for Freefall in System Settings? macOS can keep the entry of an older copy after an update or a rebuild. In \(list), select Freefall, remove it with -, add this copy with +, then quit and reopen Freefall.")
     }
 
     public static func accessibility(controlName: String = ControlPermission.name()) -> Problem {
