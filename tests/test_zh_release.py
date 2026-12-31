@@ -1,4 +1,4 @@
-"""Offline static checks for the Chinese v0.2.0 release.
+"""Offline static checks for the Chinese v0.3.0 release.
 
 These tests only read source files, plist/catalog text and the pinned update
 key list. They never launch the app, read the real user's data, Keychain,
@@ -23,18 +23,18 @@ def plist(path: str) -> dict:
 
 def test_release_identity_is_isolated_and_matches_old_release() -> None:
     source_info = plist("app/Resources/Freefall-Info.plist")
-    # The upstream source and core version stay 0.3.2; release identity is
+    # The upstream source and core version stay 0.6.0; release identity is
     # overlaid by the pinned release build script, as in old v0.1.0.
-    assert source_info["CFBundleShortVersionString"] == "0.3.2"
+    assert source_info["CFBundleShortVersionString"] == "0.6.0"
     assert source_info["CFBundleVersion"] == "1"
     assert source_info["LSMinimumSystemVersion"] == "14.0"
     assert source_info["CFBundleIdentifier"] == "ai.freefall.app"
     build = read("zh-release/build-app.sh")
     assert "plutil -replace CFBundleIdentifier -string ai.freefall.app.zh" in build
     assert "plutil -replace CFBundleDisplayName -string 'Freefall 中文版'" in build
-    assert "plutil -replace CFBundleShortVersionString -string 0.2.0" in build
-    assert "plutil -replace CFBundleShortVersionString -string 0.3.2" not in build
-    assert "Freefall-ZH-v0.2.0-macOS-arm64.dmg" in build or "Freefall-ZH-v0.2.0-macOS-arm64.dmg" in read(
+    assert "plutil -replace CFBundleShortVersionString -string 0.3.0" in build
+    assert "plutil -replace CFBundleShortVersionString -string 0.6.0" not in build
+    assert "Freefall-ZH-v0.3.0-macOS-arm64.dmg" in build or "Freefall-ZH-v0.3.0-macOS-arm64.dmg" in read(
         "zh-release/package-dmg.sh"
     )
     # Sign the outer app last with hardened runtime and the official
@@ -67,7 +67,7 @@ def test_shared_paths_ports_and_protocol_are_unchanged() -> None:
     assert 'public static let defaultBrainURL = "ws://127.0.0.1:8765/v1/session"' in read(
         "app/Sources/FreefallCore/Protocol.swift"
     )
-    assert 'public static let version = "0.3.2"' in read("app/Sources/FreefallCore/Protocol.swift")
+    assert 'public static let version = "0.6.0"' in read("app/Sources/FreefallCore/Protocol.swift")
     appstate = read("app/Sources/FreefallApp/AppState.swift")
     assert 'appendingPathComponent(".config/freefall/config.toml")' in appstate
     assert 'appendingPathComponent("Freefall")' in appstate
@@ -99,6 +99,10 @@ def test_in_app_upstream_update_is_disabled_at_every_entry_point() -> None:
     controller = read("app/Sources/FreefallApp/UpdateController.swift")
     assert "static let isEnabled = false" in controller
     assert controller.count("Self.isEnabled") >= 9
+    assert "SecureFieldMask.restoreAfterCrash()" in main
+    assert "manual-accessibility.json" in main
+    assert "6a56507a56c367b880d32a321398bc8c7170d790fec1181beb65dc5134b5f605" in read("zh-release/build-app.sh")
+    assert "2987b1e4675310f695fc53ce60c212cc4b00a67b5430b195a31d59f1b19df9a8" in read("zh-release/build-app.sh")
     for guard in (
         "func start() {\n        guard Self.isEnabled else { return }",
         "func menuAction() {\n        guard Self.isEnabled else { return }",
@@ -116,10 +120,10 @@ def test_in_app_upstream_update_is_disabled_at_every_entry_point() -> None:
 def test_readme_documents_release_identity_compatibility_and_caveats() -> None:
     readme = read("README.md")
     for phrase in (
-        "Freefall v0.3.2",
-        "中文版 v0.2.0",
-        "zh-v0.2.0",
-        "Freefall-ZH-v0.2.0-macOS-arm64.dmg",
+        "Freefall v0.6.0",
+        "中文版 v0.3.0",
+        "zh-v0.3.0",
+        "Freefall-ZH-v0.3.0-macOS-arm64.dmg",
         "Apple 芯片",
         "macOS 14",
         "不要同时运行",

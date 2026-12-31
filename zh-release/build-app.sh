@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build Freefall-ZH.app locally from this source tree and the pinned official
-# v0.3.2 backend. No network access is needed when FREEFALL_OFFICIAL_DMG points
+# v0.6.0 backend. No network access is needed when FREEFALL_OFFICIAL_DMG points
 # at an already downloaded official DMG. This script never installs or runs the
 # app.
 set -euo pipefail
@@ -12,20 +12,22 @@ mkdir -p "$bin"
 if [ -n "${FREEFALL_OFFICIAL_DMG:-}" ]; then
   dm="$FREEFALL_OFFICIAL_DMG"
 else
-  dm="$bin/Freefall-upstream-v0.3.2.dmg"
+  dm="$bin/Freefall-upstream-v0.6.0.dmg"
   if [ ! -f "$dm" ]; then
-    curl -fL --retry 2 https://github.com/walidboulanouar/freefall/releases/download/v0.3.2/Freefall-macOS.dmg -o "$dm.part"
+    curl -fL --retry 2 https://github.com/walidboulanouar/freefall/releases/download/v0.6.0/Freefall-macOS.dmg -o "$dm.part"
     mv "$dm.part" "$dm"
   fi
 fi
 test -f "$dm"
-printf '%s  %s\n' bc37dc6cbb36a2012c6d833a562198d22c6b5311a3845b37b33a27eaf754af58 "$dm" | shasum -a 256 -c -
+printf '%s  %s\n' 6a56507a56c367b880d32a321398bc8c7170d790fec1181beb65dc5134b5f605 "$dm" | shasum -a 256 -c -
 out="$bin/Freefall-ZH.app"
 test ! -e "$out"
 mount="$(mktemp -d)"
 trap 'hdiutil detach "$mount" -quiet 2>/dev/null || true; rmdir "$mount" 2>/dev/null || true' EXIT
 hdiutil attach -readonly -nobrowse -noautoopen -mountpoint "$mount" "$dm" >/dev/null
 test -d "$mount/Freefall.app/Contents/Resources/brain"
+codesign --verify --deep --strict "$mount/Freefall.app"
+printf '%s  %s\n' 2987b1e4675310f695fc53ce60c212cc4b00a67b5430b195a31d59f1b19df9a8 "$mount/Freefall.app/Contents/Resources/brain/manifest.json" | shasum -a 256 -c -
 mkdir -p "$out/Contents/MacOS" "$out/Contents/Resources"
 ditto "$mount/Freefall.app/Contents/Resources/brain" "$out/Contents/Resources/brain"
 hdiutil detach "$mount" -quiet
@@ -43,10 +45,10 @@ cp app/Resources/Freefall-Info.plist "$out/Contents/Info.plist"
 cp app/Resources/AppIcon.icns LICENSE "$out/Contents/Resources/"
 cp src/freefall/model_picks.json "$out/Contents/Resources/model_picks.json"
 # Release identity, matching the old v0.1.0 Chinese release: keep the upstream
-# source plist and code version 0.3.2, override only the bundle identity here.
+# source plist and code version 0.6.0, override only the bundle identity here.
 plutil -replace CFBundleIdentifier -string ai.freefall.app.zh "$out/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string 'Freefall 中文版' "$out/Contents/Info.plist"
-plutil -replace CFBundleShortVersionString -string 0.2.0 "$out/Contents/Info.plist"
+plutil -replace CFBundleShortVersionString -string 0.3.0 "$out/Contents/Info.plist"
 plutil -lint "$out/Contents/Info.plist"
 printf 'APPL????' > "$out/Contents/PkgInfo"
 python3 app/scripts/localize.py "$out/Contents/Resources"

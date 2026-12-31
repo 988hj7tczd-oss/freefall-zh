@@ -10,11 +10,8 @@ import FreefallCore
 /// "Ready. Restart and install?". Two confirmations; never during a task.
 /// Nothing runs until the user clicks or turns the daily check on.
 final class UpdateController: NSObject {
-    /// The Chinese release must never install an upstream build over itself.
-    /// Built-in checks, downloads, installs and rollback stay disabled; updates
-    /// are published by this fork's Releases page only.
+    /// Chinese releases are manually installed from this fork; never replace them with upstream builds.
     static let isEnabled = false
-
     enum Phase: Equatable {
         case idle
         case checking
@@ -134,8 +131,7 @@ final class UpdateController: NSObject {
     // MARK: - Steps
 
     func check(_ trigger: UpdateCheck.Trigger) {
-        guard Self.isEnabled, phase == .idle,
-              UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
+        guard Self.isEnabled, phase == .idle, UpdateCheck.shouldCheck(trigger, dailyOptIn: state.updateDaily, lastCheck: lastCheck) else { return }
         guard let r = runner() else {
             if trigger == .user { fail(BrainLaunch.notInstalledMessage, releases: nil) }
             return
@@ -178,9 +174,16 @@ final class UpdateController: NSObject {
 
     func askToDownload(_ o: UpdateCheck.Offer) {
         state.updateNote = nil
-        let a = alert(String(localized: "Freefall \(o.version) is available (you have \(o.current)). Download?"),
-                      String(localized: "\(ByteCountFormatter.string(fromByteCount: o.asset.size, countStyle: .file)) from GitHub. Freefall checks its signature before anything is installed."),
-                      buttons: [String(localized: "Download"), String(localized: "Later"), String(localized: "Release notes")])
+        // Say so before the user agrees to a download that could never install.
+        if let problem = UpdateInstall.locationProblem(runningApp: appURL) {
+            phase = .idle
+            return fail("Freefall \(o.version) is available, but this copy cannot update itself. \(problem.message)",
+                        releases: o.releasesURL)
+        }
+        let a = alert("Freefall \(o.version) is available (you have \(o.current)). Download?",
+                      "\(ByteCountFormatter.string(fromByteCount: o.asset.size, countStyle: .file)) from GitHub. "
+                      + "Freefall checks its signature before anything is installed.",
+                      buttons: ["Download", "Later", "Release notes"])
         switch a {
         case .alertFirstButtonReturn: download(o)
         case .alertThirdButtonReturn: if let u = o.notesURL { NSWorkspace.shared.open(u) }
@@ -190,6 +193,10 @@ final class UpdateController: NSObject {
 
     func download(_ o: UpdateCheck.Offer) {
         guard Self.isEnabled else { return }
+        if let problem = UpdateInstall.locationProblem(runningApp: appURL) {
+            phase = .idle
+            return fail(problem.message, releases: o.releasesURL)
+        }
         guard let r = runner() else { return fail(BrainLaunch.notInstalledMessage, releases: nil) }
         phase = .downloading(o, percent: 0)
         let dir = installer.updatesDir.path, current = self.current, app = appURL, installer = self.installer
@@ -242,8 +249,11 @@ final class UpdateController: NSObject {
 
     func install(_ s: UpdateInstaller.Staged) {
         guard Self.isEnabled else { return }
-        guard !appURL.path.contains("/AppTranslocation/") else {
-            return fail(String(localized: "macOS is running Freefall from a temporary copy. Move Freefall to Applications, open it from there, then check again."), releases: nil)
+        // Before the brain stops: a location that cannot change leaves everything running.
+        if let problem = UpdateInstall.locationProblem(runningApp: appURL) {
+            phase = .idle
+            installer.cleanDownloads(runningApp: appURL)
+            return fail(problem.message, releases: nil)
         }
         phase = .installing
         state.session?.close()
@@ -262,6 +272,7 @@ final class UpdateController: NSObject {
     /// Open the app again once this process has exited, so the new build
     /// never meets this one's brain or shortcuts, then quit.
     func relaunch() {
+        guard Self.isEnabled else { return }
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/sh")
         p.arguments = ["-c", "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; /usr/bin/open \"$2\"", "sh",
@@ -273,6 +284,7 @@ final class UpdateController: NSObject {
     // MARK: - Rollback
 
     func brainResult(ok: Bool) {
+        guard Self.isEnabled else { return }
         if case .offerRollback = installer.recordBrain(ok: ok, version: current) {
             changed()
             DispatchQueue.main.async { self.askToRollback() }
@@ -319,7 +331,7 @@ final class UpdateController: NSObject {
     /// answer Later / Keep, never the action. Later / Keep also has focus, so Space
     /// presses it too: the action needs a click.
     func alert(_ title: String, _ info: String, buttons: [String], safeDefault: Int? = nil) -> NSApplication.ModalResponse {
-        NSApp.activate(ignoringOtherApps: true)
+        NSApp.activate()  // macOS 14 cooperative activation
         let a = NSAlert()
         a.messageText = title
         a.informativeText = info

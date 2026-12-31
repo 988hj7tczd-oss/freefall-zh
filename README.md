@@ -4,9 +4,9 @@
 
 Freefall 是运行在 macOS 菜单栏的开源语音控屏助手。你可以按住快捷键说话，也可以直接输入任务。第一次使用一款应用时，可以让它指出“导出”按钮，你再自己点；想让 AI 操作前，也可以先看它准备做哪些步骤。
 
-本仓库是基于 [Freefall v0.3.2](https://github.com/walidboulanouar/freefall/releases/tag/v0.3.2) 的**非官方中文分叉**。中文版 v0.2.0 提供简体中文和繁体中文界面，保留上游 v0.3.2 的安全确认、协议与权限逻辑。部分模型输出、命令和后端提示仍使用原语言。
+本仓库是基于 [Freefall v0.6.0](https://github.com/walidboulanouar/freefall/releases/tag/v0.6.0) 的**非官方中文分叉**。中文版 v0.3.0 提供简体中文和繁体中文界面，保留上游 v0.6.0 的安全确认、协议与权限逻辑。部分模型输出、命令和后端提示仍使用原语言。
 
-[下载中文版 v0.2.0](https://github.com/988hj7tczd-oss/freefall-zh/releases/tag/zh-v0.2.0) · [AI House 中文工具说明](https://www.aibunkhouse.com/tools#freefall)
+[查看中文版发行记录](https://github.com/988hj7tczd-oss/freefall-zh/releases) · [AI House 中文工具说明](https://www.aibunkhouse.com/tools#freefall)
 
 ## 四种操作模式
 
@@ -22,7 +22,7 @@ Freefall 是运行在 macOS 菜单栏的开源语音控屏助手。你可以按�
 ## 下载安装
 
 1. 需要 **Apple 芯片 Mac（M 系列）和 macOS 14 或更新版本**。本次未提供 Intel、Windows 或 Linux 中文安装包。
-2. 打开 [GitHub 发布页](https://github.com/988hj7tczd-oss/freefall-zh/releases/tag/zh-v0.2.0)，在 Assets（附件）下载 `Freefall-ZH-v0.2.0-macOS-arm64.dmg` 和 `SHA256SUMS`。下载到同一文件夹后，可运行 `shasum -a 256 -c SHA256SUMS` 核验。
+2. 打开 [GitHub 发布页](https://github.com/988hj7tczd-oss/freefall-zh/releases/tag/zh-v0.3.0)，在 Assets（附件）下载 `Freefall-ZH-v0.3.0-macOS-arm64.dmg` 和 `SHA256SUMS`。下载到同一文件夹后，可运行 `shasum -a 256 -c SHA256SUMS` 核验。
 3. 打开 DMG，将 **Freefall-ZH.app** 拖到「应用程序」。如果官方原版正在运行，请先退出。**中文版和官方原版不要同时运行。**
 4. 启动后按界面提示设置。界面跟随 macOS 的应用语言。离线 Demo（演示）不需要 API Key；正式使用时，再进入「设置 → 模型」选择服务商、模型和对应密钥。
 
@@ -52,11 +52,11 @@ Freefall 是运行在 macOS 菜单栏的开源语音控屏助手。你可以按�
 
 - 要让它看见桌面内容，需要授权屏幕录制；要实际操作应用，需要辅助功能权限；只有用语音输入时才需要麦克风权限。
 - **后台操作不等于本地推理。** 使用云端模型时，屏幕图像、任务文字和语音可能发给所选服务商。测试时建议只分享一个无敏感内容的应用，并先关掉 Live（实时）模式。
-- v0.2.0 已验证候选 App 的离线构建、签名/权限项、界面本地化资源和安装包完整性。离线验证不启动 App，也不读取真实账户、钥匙串、麦克风或屏幕，不能代替对真实云模型、语音、权限组合或联网行为的验收。
+- v0.3.0 候选基于上游 0.6.0。离线测试覆盖简繁中文资源、原生离屏界面和本机 Demo；真实桌面控制、云模型、语音、权限组合和联网行为需另行验收。正式发布以对应发行记录为准。
 
 ## 来源和许可
 
-上游：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)，基线版本 v0.3.2，提交 `23c2f77a6c980ef8a0a006e224c8325723bce5bb`。
+上游：[walidboulanouar/freefall](https://github.com/walidboulanouar/freefall)，基线版本 v0.6.0，提交 `fa158a33c32015ba89e0bc81e23e38678ca09824`。
 中文翻译来自 [be154 的社区提交](https://github.com/be154/freefall/commit/91b3665497cf191fcb27ad013064da21828f9071)，并沿用上游中文翻译贡献的兼容适配。保留 [MIT 许可证和原版权声明](LICENSE)。原项目说明见 [README.upstream.md](README.upstream.md)。
 
-开发者可在 Apple 芯片 Mac 上运行 `zh-release/build-app.sh`，复用经过固定 SHA-256 校验的上游 v0.3.2 后端；也可通过 `FREEFALL_OFFICIAL_DMG` 指向已下载的官方 DMG 以离线构建。运行 `zh-release/package-dmg.sh` 生成 `Freefall-ZH-v0.2.0-macOS-arm64.dmg`。构建脚本不安装、不启动应用。
+开发者可在 Apple 芯片 Mac 上运行 `zh-release/build-app.sh`，复用经过固定 SHA-256 校验的上游 v0.6.0 后端；也可通过 `FREEFALL_OFFICIAL_DMG` 指向已下载的官方 DMG 以离线构建。运行 `zh-release/package-dmg.sh` 生成 `Freefall-ZH-v0.3.0-macOS-arm64.dmg`。构建脚本不安装、不启动应用。

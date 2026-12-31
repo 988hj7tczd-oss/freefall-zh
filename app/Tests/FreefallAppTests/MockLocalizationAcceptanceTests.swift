@@ -125,13 +125,13 @@ func onboardingPermissionErrorIsVisibleAndSpoken(status: AVAuthorizationStatus) 
     let all = InputReadiness.Permissions(screenRecording: true, accessibility: true, microphone: .allowed)
     #expect(InputReadiness.staleGrantNote(all) == nil)
     let screenOnly = InputReadiness.staleGrantNote(.init(screenRecording: false, accessibility: true, microphone: .allowed),
-                                                   controlName: "Accessibility")
+                                                   page: "Accessibility")
     #expect(screenOnly?.contains("In Screen Recording, select Freefall") == true)
     let axOnly = InputReadiness.staleGrantNote(.init(screenRecording: true, accessibility: false, microphone: .allowed),
-                                               controlName: "Accessibility")
+                                               page: "Accessibility")
     #expect(axOnly?.contains("In Accessibility, select Freefall") == true)
     let both = InputReadiness.staleGrantNote(.init(screenRecording: false, accessibility: false, microphone: .allowed),
-                                             controlName: "Accessibility")
+                                             page: "Accessibility")
     #expect(both?.contains("In Screen Recording and Accessibility, select Freefall") == true)
 }
 
@@ -141,15 +141,15 @@ func onboardingPermissionErrorIsVisibleAndSpoken(status: AVAuthorizationStatus) 
 @Test func r2DefaultBranchesKeepProductionBehaviour() {
     let s = onboardingState()
     #expect(s.controlPermissionNote() == ControlPermission.note())
-    #expect(ControlPermission.note(OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0)) == nil)
+    #expect(ControlPermission.note(OperatingSystemVersion(majorVersion: 27, minorVersion: 2, patchVersion: 0))?.contains(ControlPermission.deviceControlName) == true)
     let override = noteOnMacOS27_3()
     #expect(override == "On this macOS, Accessibility for apps like Freefall is called System & App Protection Override. You can choose only the apps Freefall may control (Ask First or At Any Time) instead of Bypass System Protections.")
-    let defaultName = ControlPermission.name()
+    let defaultName = ControlPermission.page()
     let stale = InputReadiness.staleGrantNote(.init(screenRecording: false, accessibility: false, microphone: .allowed))
     #expect(stale?.contains("In Screen Recording and \(defaultName), select Freefall") == true)
     let overrideName = ControlPermission.overrideName
     let staleOverride = InputReadiness.staleGrantNote(.init(screenRecording: true, accessibility: false, microphone: .allowed),
-                                                     controlName: overrideName)
+                                                     page: overrideName)
     #expect(staleOverride?.contains("In \(overrideName), select Freefall") == true)
 }
 

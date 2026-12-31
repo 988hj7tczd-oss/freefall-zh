@@ -124,7 +124,11 @@ def test_screen_sharing_holds_use_distinct_localized_notices() -> None:
     cases = set(re.findall(r"\bcase\s+(\w+)\s*=", hold))
     keys = dict(re.findall(r'case\s+\.(\w+):\s*return\s+"([^"]+)"', overlay.split("}", 1)[0]))
     assert keys.keys() == cases
-    assert keys["noAccess"] == "Allow Accessibility to share the screen"
+    # v0.6.0 fails closed when password masking cannot be verified even if
+    # macOS already reports Accessibility enabled. Do not suggest regranting
+    # access as the only cause, and keep the no-send path distinct.
+    assert keys["noAccess"] == "Cannot verify password masking"
+    assert "case noAccess = \"frame held: Accessibility is unavailable to the password-field check\"" in source
     messages = list(keys.values())
     for language, table in localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings").items():
         notices = [table[key] for key in messages]
@@ -136,12 +140,29 @@ def test_screen_sharing_holds_use_distinct_localized_notices() -> None:
 
 
 def test_capture_permission_notice_matches_the_system_setting() -> None:
-    # The event keeps its English identifier. Only the answer card translates it.
-    source = (localize.RESOURCES.parent / "Sources/FreefallClient/Capture.swift").read_text(encoding="utf-8")
-    match = re.search(r'\bneedsAccessibility\s*=\s*"([^"]+)"', source)
-    assert match
-    for table in localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings").values():
-        assert table["Accessibility"] in table[match[1]]
+    # v0.6.0 resolves the actual System Settings page per macOS release and
+    # differentiates a masking-probe failure from a missing grant. Keep the raw
+    # event intact; translate the displayed message and compare the same display
+    # message on recovery so an old refusal does not stick around in Chinese.
+    root = localize.RESOURCES.parent / "Sources"
+    source = (root / "FreefallClient/Capture.swift").read_text(encoding="utf-8")
+    appstate = (root / "FreefallApp/AppState.swift").read_text(encoding="utf-8")
+    assert "needsAccessibility = accessibilityMessage(page: ControlPermission.page())" in source
+    assert "if message == needsAccessibility" in source
+    assert "if message == accessibilityProbeFailed" in source
+    assert "Freefall has not sent this frame." in source
+    assert appstate.count("ScreenCapturer.localizedAccessibilityNotice(") == 2
+    key = "Freefall needs Accessibility access to hide password fields, so no screen is sent until it is allowed in System Settings > Privacy & Security > %@."
+    fail = "Capture paused: macOS shows Accessibility on, but Freefall could not verify password masking. Freefall has not sent this frame."
+    for language, table in localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings").items():
+        assert table["Accessibility"] in table[key]
+        assert localize.arguments(table[key]) == (0, [(1, "@")])
+        for page in ("Accessibility", "Device Control and Data Access", "System & App Protection Override"):
+            assert table[page]
+            assert table[page] in table[key].replace("%@", table[page])
+        assert table[fail]
+    assert "此帧未发送" in localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings")["zh-Hans"][fail]
+    assert "此幀未傳送" in localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings")["zh-Hant"][fail]
 
 
 def test_onboarding_keeps_progress_counts_and_voiceover_states() -> None:
@@ -266,6 +287,13 @@ def test_countdown_is_a_confirmation_deadline() -> None:
     assert tables["zh-Hant"]["%lld s left"] == "剩餘 %lld 秒"
     assert "%2$lld 秒内确认" in tables["zh-Hans"][prompt]
     assert "%2$lld 秒內確認" in tables["zh-Hant"][prompt]
+    used = "Freefall requests confirmation for %@. Cancels in %lld seconds."
+    assert "取消" in tables["zh-Hans"][used] and "取消" in tables["zh-Hant"][used]
+    assert localize.arguments(tables["zh-Hans"][used]) == (0, [(1, "@"), (2, "lld")])
+    assert localize.arguments(tables["zh-Hant"][used]) == (0, [(1, "@"), (2, "lld")])
+    model = (localize.RESOURCES.parent / "Sources/FreefallClient/UI/BuddyModel.swift").read_text()
+    assert "func armed(at time: Double)" in model and "BuddyModel.pointerRest" in model
+    assert "Cancels in " in model
 
 
 def test_control_permission_ui_names_use_localized_display_labels() -> None:
@@ -289,9 +317,14 @@ def test_r2_ui_injections_keep_exact_production_defaults() -> None:
     assert "var keyInKeychain: (String) -> Bool = { KeychainStore.has(account: $0) }" in appstate
     assert "var controlPermissionNote: () -> String? = { ControlPermission.note() }" in appstate
     assert "var sharedApps: () -> [String] = { AppState.shareableApps() }" in appstate
-    assert "tasks = history ?? HistoryStore.load()" in appstate
+    # Upstream now gates both load and save on the actual production store.
+    assert "persistsHistory = store === AppState.store" in appstate
+    assert "tasks = persistsHistory ? HistoryStore.load() : []" in appstate
+    assert "if persistsHistory { HistoryStore.save(tasks, session: brainSession) }" in appstate
     assert "init(screen: @escaping () -> Bool = { CGPreflightScreenCaptureAccess() }," in appstate
-    assert "accessibility: @escaping () -> Bool = { AXIsProcessTrusted() }," in appstate
+    assert "accessibility: @escaping () -> Bool = { AXPermission.trusted }," in appstate
+    assert "screen = readScreen()" in appstate
+    assert "accessibility = readAccessibility()" in appstate
     assert "polls: Bool = true" in appstate
     assert "guard polls else { return }" in appstate
     assert "_perms = StateObject(wrappedValue: perms ?? PermissionsModel())" in onboarding
@@ -317,3 +350,31 @@ def test_r2_ui_injections_keep_exact_production_defaults() -> None:
                     assert not any(token in line for token in (
                         "CommandLine.arguments", "ProcessInfo.processInfo.environment", "UserDefaults", "forKey:"
                     )), line
+
+
+def test_permission_rows_use_localized_labels_not_action_identity() -> None:
+    root = localize.RESOURCES.parent / "Sources"
+    view = (root / "FreefallApp/OnboardingView.swift").read_text(encoding="utf-8")
+    assert 'let asksMicrophone = isMic && mic.status == .notDetermined' in view
+    assert 'asksMicrophone ? String(localized: "Allow") : String(localized: "Open Settings")' in view
+    assert 'button == "Allow"' not in view
+    assert 'String(localized: "\\(grantedCount) of \\(neededCount) allowed")' in view
+    for language in ("zh-Hans", "zh-Hant"):
+        table = localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings")[language]
+        for key in ("Let Freefall see, hear and act", "Open Settings", "Continue", "%lld of %lld allowed"):
+            assert table[key] != key
+
+
+def test_private_choice_labels_but_preserves_original_full_disclosure() -> None:
+    root = localize.RESOURCES.parent / "Sources/FreefallApp"
+    key = "Whole-screen mode disclosure (not the current sharing choice)."
+    for path in (root / "OnboardingView.swift", root / "ShareView.swift"):
+        view = path.read_text(encoding="utf-8")
+        assert f'Text("{key}")' in view
+        assert view.index('Text(state.sendingText + ". " + Disclosure.privateModeMultiAppNote)') < view.index('Text(state.disclosureText)')
+        assert 'Text(state.disclosureText)' in view
+        assert 'Text(state.sendingText + ". " + Disclosure.privateModeMultiAppNote)' in view
+        assert 'state.acceptDisclosure()' in view
+    for language in ("zh-Hans", "zh-Hant"):
+        table = localize.compile_catalog(localize.RESOURCES / "Localizable.xcstrings")[language]
+        assert table[key] != key

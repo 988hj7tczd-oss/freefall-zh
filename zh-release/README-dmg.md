@@ -1,6 +1,6 @@
-# Freefall 中文版 v0.2.0
+# Freefall 中文版 v0.3.0
 
-本安装包基于 Freefall v0.3.2，提供简体中文和繁体中文界面。需要 **Apple 芯片 Mac（M 系列）和 macOS 14 或更新版本**。
+本安装包基于 Freefall v0.6.0，提供简体中文和繁体中文界面。需要 **Apple 芯片 Mac（M 系列）和 macOS 14 或更新版本**。
 
 ## 安装
 
@@ -27,4 +27,4 @@ Python/CLI 路径仍使用原版钥匙串服务 `ai.freefall.app`。**中文版�
 
 ## 许可与来源
 
-基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) v0.3.2，保留 [MIT 许可证](LICENSE) 和原版权声明。
+基于 [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) v0.6.0，保留 [MIT 许可证](LICENSE) 和原版权声明。

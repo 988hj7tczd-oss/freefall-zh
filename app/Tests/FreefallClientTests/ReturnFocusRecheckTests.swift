@@ -69,6 +69,31 @@ import Testing
         #expect(out != nil && out?.error != "stale_target")
     }
 
+    /// real-119: click the Theme select, press down, press return, written on
+    /// one frame. The reads before showed the window (the closed pop-up);
+    /// now focus is in the menu that pop-up opened. Return picks its item.
+    @MainActor @Test func returnInTheFocusedPopUpsOwnMenuGoesOn() async {
+        let menu = AXContainer(AXUIElementCreateApplication(90_003))
+        let s = session(fresh: menu)
+        s.readFocusOpener = { _ in Self.window }
+        planned(s, reads: [Self.window, menu])
+        let out = await run(s, "press return")
+        #expect(out != nil && out?.error != "stale_target")
+    }
+
+    /// The pop-up sits in another container than the reads (or there is no
+    /// pop-up menu): a menu or dialog that opened since is still refused.
+    @MainActor @Test func aMenuNotOpenedByThePopUpTheReadsSawIsRefused() async {
+        let menu = AXContainer(AXUIElementCreateApplication(90_003))
+        let s = session(fresh: menu)
+        s.readFocusOpener = { _ in Self.dialog }
+        planned(s, reads: [Self.window, Self.window])
+        #expect(await run(s, "press return")?.error == "stale_target")
+        let none = session(fresh: menu)
+        planned(none, reads: [Self.window, Self.window])
+        #expect(await run(none, "press return")?.error == "stale_target")
+    }
+
     @MainActor @Test func aDialogAlreadyOpenOnThePlannedFrameIsWhatTheGateSaw() async {
         let s = session(fresh: Self.dialog)
         planned(s, reads: [Self.dialog, Self.dialog])
@@ -113,6 +138,11 @@ import Testing
         e.boundTarget = { ProcessIdentity(pid: 42, startSec: 1, startUsec: 0) }
         e.targetAlive = { _ in true }
         e.typesIntoSecureField = { false }
+        // Drive types only into a verified text field (public #1368): the
+        // app reports a text field with keyboard focus, as a real one does.
+        e.readFocus = { _ in .element(FocusedInput(role: "AXTextField", editable: true, name: "Message")) }
+        e.focusSleep = { _ in }
+        e.typeLandWait = 0  // the recording poster never changes the field's value
         return (e, poster)
     }
 
@@ -141,14 +171,14 @@ import Testing
         var clicks = 0
         let typed = e.typeIntoElement("Jev", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
                                       clickCenter: { clicks += 1; return ExecOutcome(ok: true, via: "x") },
-                                      fieldFocus: { answers.removeFirst() })
+                                      fieldFocus: { answers.removeFirst() }, centerCheck: { nil })
         #expect(typed.ok && clicks == 1 && poster.log.contains { $0.0.kind == .unicode && $0.0.text == "Jev" })
         // Still elsewhere after the click: nothing typed, no second click.
         let (e2, poster2) = driveExecutor()
         clicks = 0
         let refused = e2.typeIntoElement("Jev", pid: 42, mapping: nil, focus: { true }, axInsert: { nil },
                                          clickCenter: { clicks += 1; return ExecOutcome(ok: true, via: "x") },
-                                         fieldFocus: { .otherWindow })
+                                         fieldFocus: { .otherWindow }, centerCheck: { nil })
         #expect(refused.error == "stale_target" && clicks == 1 && poster2.log.isEmpty)
     }
 

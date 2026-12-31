@@ -28,9 +28,12 @@ extension OnboardingView {
 
             speechModelList
 
-            OBSwitch(title: String(localized: "Also speak replies"), detail: String(localized: "Off by default. Answers are always written on screen; this reads them out loud too."),
-                     isOn: $state.voiceOn, hint: String(localized: "Turns spoken replies on or off. Answers stay written on screen either way."))
-            if state.voiceOn {
+            // Freefall does not speak back in this version: no switch that would do nothing.
+            if Freefall.voiceOutput {
+                OBSwitch(title: "Also speak replies", detail: "Off by default. Answers are always written on screen; this reads them out loud too.",
+                         isOn: $state.voiceOn, hint: "Turns spoken replies on or off. Answers stay written on screen either way.")
+            }
+            if Freefall.voiceOutput && state.voiceOn {
                 HStack(spacing: 12) {
                     OBSegments(label: String(localized: "Reply voice"), options: [(SpeechSettings.Engine.system, String(localized: "On this Mac")), (.openai, "OpenAI")],
                                selection: Binding(get: { state.voiceEngine }, set: { e in

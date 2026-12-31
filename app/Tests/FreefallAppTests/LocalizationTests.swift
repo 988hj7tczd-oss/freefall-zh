@@ -50,8 +50,8 @@ func confirmationKeepsItsActionAndCountdown(language: String) throws {
     let action = "Save CaseSensitive.PDF 100% %@"
     let seconds = 7
     let spoken = BuddyModel.Confirm.prompt(summary: action, seconds: seconds, bundle: bundle)
-    #expect(spoken.contains(language == "zh-Hans" ? "7 秒内确认" : "7 秒內確認"))
-    #expect(spoken.hasSuffix(action))
+    #expect(spoken.contains(language == "zh-Hans" ? "7 秒后取消" : "7 秒後取消"))
+    #expect(spoken.contains(action))
     let timer = String(localized: "\(seconds) s left", bundle: bundle)
     #expect(timer == (language == "zh-Hans" ? "剩余 7 秒" : "剩餘 7 秒"))
     let approve = String(localized: "confirmation.now", defaultValue: "Now", bundle: bundle)

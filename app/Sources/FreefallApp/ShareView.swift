@@ -7,14 +7,28 @@ import SwiftUI
 struct ShareConsent: View {
     @ObservedObject var state: AppState
     var accepted: () -> Void
+    var cancelled: (() -> Void)? = nil
     @ViewState var apps: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if state.captureMode == .app {
+                Text(state.sendingText + ". " + Disclosure.privateModeMultiAppNote)
+                    .font(T.callout).foregroundStyle(P.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 12)
+                Text("Whole-screen mode disclosure (not the current sharing choice).")
+                    .font(.callout.weight(.semibold)).foregroundStyle(P.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text(state.disclosureText)
                 .font(T.body).foregroundStyle(P.ink)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .padding(.bottom, 6)
+            Text(state.disclosureModelLine)
+                .font(T.callout.weight(.medium)).foregroundStyle(P.ink)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, state.disclosureNewLine == nil ? 10 : 4)
             if let new = state.disclosureNewLine {
                 Text(new).font(T.callout.weight(.semibold)).foregroundStyle(P.ink).padding(.bottom, 10)
@@ -30,21 +44,32 @@ struct ShareConsent: View {
                     .accessibilityLabel("App to share in Private mode")
                 }
                 .padding(.bottom, 6)
-                Text(state.sendingText).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
+
             } else {
-                Text(Disclosure.privateModeHint).font(T.callout).foregroundStyle(P.ink2).padding(.bottom, 12)
+                Text(Disclosure.privateModeHint).font(T.callout).foregroundStyle(P.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.bottom, 12)
             }
             HStack(spacing: 10) {
-                Button("I understand") {
+                Button(Disclosure.confirmButtonTitle(capture: state.captureMode)) {
                     state.acceptDisclosure()
                     accepted()
                 }
                 .buttonStyle(PrimaryButton())
                 .disabled(state.captureMode == .app && state.sharedApp == nil)
-                Button(state.captureMode == .screen ? String(localized: "Use Private mode instead") : String(localized: "Share the whole screen")) {
+                Button(Disclosure.switchModeButtonTitle(capture: state.captureMode)) {
                     state.captureMode = state.captureMode == .screen ? .app : .screen
                 }
                 .buttonStyle(LinkButton())
+                if let cancelled {
+                    Spacer(minLength: 4)
+                    Button("Cancel") {
+                        state.declineDisclosure()
+                        cancelled()
+                    }
+                    .buttonStyle(LinkButton())
+                    .keyboardShortcut(.cancelAction)
+                }
             }
         }
         .onAppear { apps = SettingsView.appChoices(state.privateApp) }
@@ -56,6 +81,7 @@ struct ShareConsent: View {
 struct DisclosureView: View {
     @ObservedObject var state: AppState
     var done: () -> Void = {}
+    var cancelled: (() -> Void)? = nil
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -64,11 +90,11 @@ struct DisclosureView: View {
                 Text("Before Freefall starts").font(T.title).foregroundStyle(P.ink)
             }
             .padding(.bottom, 14)
-            ShareConsent(state: state, accepted: done)
+            ShareConsent(state: state, accepted: done, cancelled: cancelled ?? done)
             Spacer(minLength: 0)
         }
         .padding(28)
-        .frame(width: 480, height: 250, alignment: .topLeading)
+        .frame(width: 560, height: 330, alignment: .topLeading)
         .background(P.surface)
     }
 }

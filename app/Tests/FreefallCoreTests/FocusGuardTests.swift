@@ -33,6 +33,19 @@ import Testing
         #expect(g.allows(nil, since: 10))
     }
 
+    /// Focus moved from the window (2) into the menu (5) that the window's
+    /// focused pop-up opened: allowed only with that opener named.
+    @Test func thePopUpsOwnMenuIsAllowedWithItsOpener() {
+        var g = FocusGuard<Int>()
+        g.record(2, at: 9)
+        g.record(5, at: 11)
+        #expect(!g.allows(5, since: 10))
+        #expect(g.allows(5, since: 10, opener: 2))
+        #expect(!g.allows(5, since: 10, opener: 3), "a pop-up in another container")
+        g.record(7, at: 12)
+        #expect(!g.allows(5, since: 10, opener: 2), "a third container since: refused")
+    }
+
     @Test func sameContainerSinceThePlannedFrameIsAllowed() {
         var g = FocusGuard<Int>()
         g.record(1, at: 9)
@@ -165,6 +178,28 @@ import Testing
         let item = Node("AXMenuItem", parent: Node("AXMenu", parent: win))
         #expect(fieldFocus(item, field, window: [ObjectIdentifier(item): win, ObjectIdentifier(field): win]) == .inField)
         #expect(fieldFocus(item, field, window: [ObjectIdentifier(item): win2, ObjectIdentifier(field): win]) == .blocked)
+    }
+
+    /// Case mail-005: the body of a draft behind another draft. Only two
+    /// standard windows that both read and differ count as behind.
+    @Test func aFieldInAStandardWindowBehindTheFocusedOneIsBehind() {
+        func behind(_ fw: Node?, _ kw: Node?) -> Bool {
+            FocusGuard<Int>.inWindowBehind(fieldWindow: fw, focusedWindow: kw, role: { $0.role }, subrole: { $0.subrole },
+                                           same: { $0 === $1 })
+        }
+        let app = Node("AXApplication")
+        let front = Node("AXWindow", subrole: "AXStandardWindow", parent: app)
+        let back = Node("AXWindow", subrole: "AXStandardWindow", parent: app)
+        #expect(behind(back, front))
+        #expect(!behind(front, front))
+        // Unread: no evidence.
+        #expect(!behind(nil, front) && !behind(back, nil))
+        // A dialog, floating panel or sheet is not judged here.
+        let dialog = Node("AXWindow", subrole: "AXDialog", parent: app)
+        let panel = Node("AXWindow", subrole: "AXFloatingWindow", parent: app)
+        let sheet = Node("AXSheet", parent: front)
+        #expect(!behind(dialog, front) && !behind(front, dialog))
+        #expect(!behind(panel, front) && !behind(sheet, front))
     }
 
     /// A web field deeper than the walk goes: its window stands in.

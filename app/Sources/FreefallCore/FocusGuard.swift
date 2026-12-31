@@ -35,11 +35,36 @@ public struct FocusGuard<Container: Equatable> {
         return reads[max(reads.startIndex, i - 1)...]
     }
 
+    /// The last read at or before `t` (a frame's time): where focus was, as
+    /// far as the client knew, on the screen a line was written on.
+    public func lastRead(atOrBefore t: Double) -> Read? {
+        reads.last(where: { $0.t <= t })
+    }
+
     /// Whether a key may go to `fresh`, the container focus sits in right
     /// now. No read yet: the gate had no focus to go on (Return asks), so
     /// nothing here to compare with.
-    public func allows(_ fresh: Container?, since: Double) -> Bool {
-        candidates(since: since).allSatisfy { $0.container == fresh }
+    ///
+    /// `opener`: when focus is now in the open menu of the app's focused
+    /// pop-up button, the button's own container (its window or sheet). A
+    /// read there was of the button before its menu opened: the keys go to
+    /// the menu the button opened, not to a new sheet or dialog, and Return
+    /// picks the highlighted item (real-119: click the Theme select, press
+    /// down, press return was refused while the gate had judged the menu's
+    /// "Dark" item).
+    public func allows(_ fresh: Container?, since: Double, opener: Container? = nil) -> Bool {
+        candidates(since: since).allSatisfy { $0.container == fresh || (opener != nil && $0.container == opener) }
+    }
+
+    /// For a line the gate judged on an on-demand focus read taken at `t`
+    /// (`expect_focus`): the read itself and every read after it must be in
+    /// `fresh`. Reads before it are not what the gate decided on (real-237:
+    /// a read from before Calendar's Quick Event popover opened refused the
+    /// Return the gate had judged in the popover). No read at or after `t`:
+    /// refused.
+    public func allows(_ fresh: Container?, readsFrom t: Double, opener: Container? = nil) -> Bool {
+        let used = reads.filter { $0.t >= t }
+        return !used.isEmpty && used.allSatisfy { $0.container == fresh || (opener != nil && $0.container == opener) }
     }
 
     /// Lines this check covers, as the gate's `presses_focus`: `press` of a
@@ -90,6 +115,19 @@ public struct FocusGuard<Container: Equatable> {
         default:
             return .blocked
         }
+    }
+
+    /// The field sits in a window behind the app's focused window. Mail took
+    /// AX focus on the body of a draft behind another draft, and then named
+    /// that body its focused element (so `fieldFocus` said inField), while
+    /// keys went to the draft in front (case mail-005). True only when both
+    /// windows are read, both are standard windows, and they differ: a
+    /// sheet, dialog, panel or anything unread is not judged here.
+    public static func inWindowBehind<N>(fieldWindow: N?, focusedWindow: N?, role: (N) -> String, subrole: (N) -> String,
+                                         same: (N, N) -> Bool) -> Bool {
+        guard let fw = fieldWindow, let kw = focusedWindow else { return false }
+        guard [fw, kw].allSatisfy({ role($0) == "AXWindow" && subrole($0) == "AXStandardWindow" }) else { return false }
+        return !same(fw, kw)
     }
 
     /// The container around a focused element: the element itself or its
